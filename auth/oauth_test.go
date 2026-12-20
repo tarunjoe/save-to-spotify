@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"net/url"
 	"testing"
 
 	"github.com/spotify/save-to-spotify/config"
@@ -175,22 +175,21 @@ func TestRefreshAccessToken_DPoPProofSent(t *testing.T) {
 }
 
 func TestBuildAuthURL_IncludesDPoPJKT(t *testing.T) {
-	key, _ := GenerateDPoPKey()
+	key, err := GenerateDPoPKey()
+	if err != nil {
+		t.Fatalf("GenerateDPoPKey: %v", err)
+	}
 	thumbprint := key.Thumbprint()
 
-	url := BuildAuthURL(8085, "test-state", "test-challenge", thumbprint)
-
-	if url == "" {
-		t.Fatal("BuildAuthURL returned empty")
+	parsed, err := url.Parse(BuildAuthURL(8085, "test-state", "test-challenge", thumbprint))
+	if err != nil {
+		t.Fatalf("parse authorization URL: %v", err)
 	}
-	if !containsParam(url, "dpop_jkt", thumbprint) {
-		t.Errorf("URL missing dpop_jkt parameter, got: %s", url)
+	query := parsed.Query()
+	if got := query.Get("dpop_jkt"); got != thumbprint {
+		t.Errorf("dpop_jkt = %q, want %q", got, thumbprint)
 	}
-	if !containsParam(url, "code_challenge", "test-challenge") {
-		t.Errorf("URL missing code_challenge parameter")
+	if got := query.Get("code_challenge"); got != "test-challenge" {
+		t.Errorf("code_challenge = %q, want %q", got, "test-challenge")
 	}
-}
-
-func containsParam(rawURL, key, value string) bool {
-	return strings.Contains(rawURL, key+"="+value)
 }
